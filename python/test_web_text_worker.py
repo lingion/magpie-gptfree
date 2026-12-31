@@ -197,6 +197,61 @@ class WebTextWorkerTests(unittest.TestCase):
             "alpha-2",
         )
 
+    def test_tracker_dedupes_merged_fragment_streams(self) -> None:
+        """ChatGPT Web recovery streams the same answer on a fragment channel and a merged channel."""
+        tracker = web_text_worker.WebTextStreamTracker(input_message_ids=frozenset({"u1"}))
+        events = [
+            {"p": "", "o": "add", "v": {"message": {"id": "u1", "author": {"role": "user"}, "content": {"content_type": "text", "parts": ["go"]}}}},
+            {
+                "p": "",
+                "o": "add",
+                "v": {"message": {
+                    "id": "frag",
+                    "author": {"role": "assistant"},
+                    "channel": "final",
+                    "recipient": "all",
+                    "metadata": {
+                        "is_message_fragment": True,
+                        "merged_message_id": "merged",
+                    },
+                    "content": {"content_type": "text", "parts": ["<"]},
+                }},
+                "c": 11,
+            },
+            {
+                "v": {"message": {
+                    "id": "merged",
+                    "author": {"role": "assistant"},
+                    "channel": "final",
+                    "recipient": "all",
+                    "metadata": {
+                        "is_merged_message": True,
+                        "source_message_ids": ["frag"],
+                        "streaming_parent_id": "frag",
+                    },
+                    "content": {"content_type": "text", "parts": ["<"]},
+                }},
+                "c": 12,
+            },
+            {"o": "patch", "v": [{"p": "/message/content/parts/0", "o": "append", "v": "tool_call>{\"name\":\"Bash\","}], "c": 11},
+            {"v": [{"p": "/message/content/parts/0", "o": "append", "v": "tool_call>{\"name\":\"Bash\","}], "c": 12},
+            {"p": "/message/content/parts/0", "o": "append", "v": "\"arguments\":{}}", "c": 11},
+            {"p": "", "o": "patch", "v": [{"p": "/message/content/parts/0", "o": "append", "v": "\"arguments\":{}}</tool_call>"}], "c": 12},
+            "[DONE]",
+        ]
+
+        deltas = []
+        for ev in events:
+            payload = ev if isinstance(ev, str) else json.dumps(ev)
+            d = tracker.feed_payload(payload)
+            if d:
+                deltas.append(d)
+        tail = tracker.finalize_delta()
+        if tail:
+            deltas.append(tail)
+
+        self.assertEqual("".join(deltas), '<tool_call>{"name":"Bash","arguments":{}}</tool_call>')
+
     def test_end_to_end_stream_with_prepare_conduit_and_effort_fallback(self) -> None:
         conv_calls: list[dict] = []
 
