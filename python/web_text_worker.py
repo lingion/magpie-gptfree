@@ -247,9 +247,8 @@ class WebTextStreamTracker:
     def _target(self, index: Any = None) -> Optional[_TrackedMessage]:
         if isinstance(index, int) and not isinstance(index, bool):
             msg_id = self.message_index.get(index)
-            if msg_id is None:
-                return None
-            return self.messages.get(msg_id)
+            if msg_id is not None and msg_id in self.messages:
+                return self.messages[msg_id]
         return self.messages.get(self.current_msg_id)
 
     def _handle_message(self, msg: dict[str, Any], *, index: Any = None) -> None:
@@ -347,7 +346,11 @@ class WebTextStreamTracker:
             return
 
         if state is None:
-            return
+            # Top-level patch events ({p, o, v}) carry no channel index; they apply to the
+            # message being streamed.
+            state = self._target(index)
+            if state is None:
+                return
 
         if apply_visibility and isinstance(op_p, str) and op_p in (
             "/message/metadata/is_visually_hidden_from_conversation",

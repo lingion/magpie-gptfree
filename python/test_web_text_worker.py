@@ -252,6 +252,41 @@ class WebTextWorkerTests(unittest.TestCase):
 
         self.assertEqual("".join(deltas), '<tool_call>{"name":"Bash","arguments":{}}</tool_call>')
 
+    def test_tracker_routes_top_level_patch_events_without_channel_index(self) -> None:
+        """Recovery streams send top-level {p,o,v} patches and bare {v: str} appends with no `c` index."""
+        tracker = web_text_worker.WebTextStreamTracker(input_message_ids=frozenset({"u1"}))
+        events = [
+            {"p": "", "o": "add", "v": {"message": {"id": "u1", "author": {"role": "user"}, "content": {"content_type": "text", "parts": ["go"]}}}, "c": 1},
+            {
+                "v": {"message": {
+                    "id": "final",
+                    "author": {"role": "assistant"},
+                    "channel": "final",
+                    "recipient": "all",
+                    "content": {"content_type": "text", "parts": ["<"]},
+                }},
+                "c": 13,
+            },
+            {"o": "patch", "v": [{"p": "/message/content/parts/0", "o": "append", "v": "tool_call>{\"name\":\"exec\",\"arguments"}]},
+            {"p": "/message/content/parts/0", "o": "append", "v": "\":{\"input\":\"const r = 1\"}} </tool_call>"},
+            "[DONE]",
+        ]
+
+        deltas = []
+        for ev in events:
+            payload = ev if isinstance(ev, str) else json.dumps(ev)
+            d = tracker.feed_payload(payload)
+            if d:
+                deltas.append(d)
+        tail = tracker.finalize_delta()
+        if tail:
+            deltas.append(tail)
+
+        self.assertEqual(
+            "".join(deltas),
+            '<tool_call>{"name":"exec","arguments":{"input":"const r = 1"}} </tool_call>',
+        )
+
     def test_end_to_end_stream_with_prepare_conduit_and_effort_fallback(self) -> None:
         conv_calls: list[dict] = []
 
