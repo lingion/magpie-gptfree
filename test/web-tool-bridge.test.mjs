@@ -10,6 +10,7 @@ import {
   createToolCallParser,
   normalizeToolChoice,
   normalizeToolSpecs,
+  parseCall,
   shrinkToolResult,
 } from "../lib/web-tool-bridge.mjs";
 
@@ -158,6 +159,26 @@ test("createToolCallParser drops invalid JSON and salvages a complete object at 
   const e3end = p3.end();
   assert.equal(e3end.dropped, undefined);
   assert.equal(e3end.text, "<tool_call> blocks in this reply.");
+});
+
+test("parseCall salvages a free-form input string with unescaped quotes", () => {
+  // A custom tool call where the model wrote inner double quotes without
+  // escaping them. The strict JSON candidates all fail; the input text must
+  // still come through with every character intact.
+  const input = 'const r = await tools.exec_command({cmd:"python3 - <<\'PY\'\\nprint(\\"hi\\")\\nPY",workdir:"/tmp/w",yield_time_ms:10000}); text(r.output);';
+  const broken = `{"name":"exec","arguments":{"input":${JSON.stringify(input).replaceAll('\\"', '"')}}}`;
+  assert.throws(() => JSON.parse(broken));
+  const call = parseCall(broken);
+  assert.ok(call);
+  assert.equal(call.name, "exec");
+  assert.deepEqual(call.arguments, { input });
+
+  // Valid JSON still takes the strict path and keeps object arguments.
+  const ok = parseCall('{"name":"Read","arguments":{"file_path":"/tmp/a.txt"}}');
+  assert.deepEqual(ok, { name: "Read", arguments: { file_path: "/tmp/a.txt" } });
+
+  // No `input` argument and no parseable JSON: nothing to salvage.
+  assert.equal(parseCall('{"name":"Bash","arguments":{oops}}'), null);
 });
 
 test("createToolBridge strips escape wrappers, maps names and stays inactive without tools", () => {
