@@ -181,6 +181,20 @@ test("parseCall salvages a free-form input string with unescaped quotes", () => 
   assert.equal(parseCall('{"name":"Bash","arguments":{oops}}'), null);
 });
 
+test("parseCall recovers a call whose JSON object has one closing brace too many", () => {
+  // Seen live from Codex CLI `exec`: valid JSON followed by a stray `}`.
+  const inner = '{"name":"exec","arguments":{"input":"const r = await tools.exec_command({cmd:\\"cat data.csv\\",workdir:\\"/tmp/w\\"}); text(r.output);"}}}';
+  assert.throws(() => JSON.parse(inner));
+  const call = parseCall(inner);
+  assert.ok(call);
+  assert.equal(call.name, "exec");
+  assert.deepEqual(call.arguments, { input: 'const r = await tools.exec_command({cmd:"cat data.csv",workdir:"/tmp/w"}); text(r.output);' });
+
+  // Trailing prose after the object is also tolerated.
+  const withProse = parseCall('{"name":"Read","arguments":{"file_path":"/tmp/a.txt"}} </tool_call>');
+  assert.deepEqual(withProse, { name: "Read", arguments: { file_path: "/tmp/a.txt" } });
+});
+
 test("createToolBridge strips escape wrappers, maps names and stays inactive without tools", () => {
   const bridge = createToolBridge({
     tools: [{ type: "function", name: "Bash", parameters: { type: "object", properties: {} } }],
