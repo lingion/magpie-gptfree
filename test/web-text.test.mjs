@@ -100,7 +100,7 @@ test("extractWebTextRequest parses instructions, multi-turn items, tool calls, a
   assert.equal(req.model, "gpt-5.6-terra");
   assert.equal(req.requestedModel, "gptfree-pool/gpt-5.6-terra");
   assert.equal(req.stream, true);
-  assert.equal(req.thinkingEffort, "high");
+  assert.equal(req.thinkingEffort, "extended");
   assert.equal(req.messages[0].role, "system");
   assert.equal(req.messages[0].content, "Be accurate.");
   assert.equal(req.messages[1].role, "user");

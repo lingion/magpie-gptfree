@@ -84,8 +84,10 @@ class WebTextWorkerTests(unittest.TestCase):
     def test_normalization_and_messages_mapping(self) -> None:
         self.assertEqual(web_text_worker.normalize_web_text_model("gptfree-pool/gpt-6-luna"), "gpt-6-luna")
         self.assertEqual(web_text_worker.normalize_thinking_effort("minimal"), "")
-        self.assertEqual(web_text_worker.normalize_thinking_effort("MAX"), "xhigh")
-        self.assertEqual(web_text_worker.normalize_thinking_effort("high"), "high")
+        self.assertEqual(web_text_worker.normalize_thinking_effort("none"), "")
+        # Names the Web endpoint accepts; the API names get a 422 there.
+        for api, web in {"low": "min", "medium": "standard", "high": "extended", "xhigh": "max", "MAX": "max", "extended": "extended"}.items():
+            self.assertEqual(web_text_worker.normalize_thinking_effort(api), web)
 
         web_msgs, history, last_user, input_ids = web_text_worker.normalize_web_messages([
             {"role": "developer", "content": "Be brief."},
@@ -306,8 +308,8 @@ class WebTextWorkerTests(unittest.TestCase):
                 conv_calls.append(req_json)
                 if "thinking_effort" in req_json:
                     return FakeResponse(
-                        status_code=400,
-                        json_data={"detail": "thinking_effort is not supported for this model"},
+                        status_code=422,
+                        json_data={"detail": "Invalid conversation body"},
                     )
                 self.assertEqual(kwargs["headers"].get("X-Conduit-Token"), "conduit-abc")
                 self.assertTrue(req_json.get("history_and_training_disabled"))
@@ -354,7 +356,7 @@ class WebTextWorkerTests(unittest.TestCase):
         self.assertEqual(deltas, ["Hello", " world"])
         self.assertEqual(res["text"], "Hello world")
         self.assertEqual(len(conv_calls), 2)
-        self.assertEqual(conv_calls[0].get("thinking_effort"), "high")
+        self.assertEqual(conv_calls[0].get("thinking_effort"), "extended")
         self.assertNotIn("thinking_effort", conv_calls[1])
 
     def test_error_mapping_401_and_429_and_sse_rate_limit(self) -> None:

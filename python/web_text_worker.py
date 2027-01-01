@@ -36,7 +36,18 @@ from image_worker import (
 
 MAX_STDIN_BYTES = 16 * 1024 * 1024
 DEFAULT_WEB_TEXT_MODEL = "gpt-5.6-luna"
-VALID_THINKING_EFFORTS = {"low", "medium", "high", "xhigh"}
+# The Web endpoint has its own effort names; the API names get a 422
+# "Invalid conversation body".
+WEB_THINKING_EFFORTS = {
+    "low": "min",
+    "medium": "standard",
+    "high": "extended",
+    "xhigh": "max",
+    "min": "min",
+    "standard": "standard",
+    "extended": "extended",
+    "max": "max",
+}
 ALLOWED_ROLES = {"system", "developer", "user", "assistant"}
 
 
@@ -48,14 +59,7 @@ def normalize_web_text_model(model: Any) -> str:
 
 
 def normalize_thinking_effort(effort: Any) -> str:
-    val = str(effort or "").strip().lower()
-    if val in ("", "none", "minimal"):
-        return ""
-    if val == "max":
-        return "xhigh"
-    if val in VALID_THINKING_EFFORTS:
-        return val
-    return ""
+    return WEB_THINKING_EFFORTS.get(str(effort or "").strip().lower(), "")
 
 
 def normalize_web_messages(
@@ -508,11 +512,11 @@ class OpenAIWebTextClient(OpenAIWebImageClient):
                 json=payload,
                 timeout=60,
             )
+            # The rejection does not name the field ("Invalid conversation body").
             if (
                 attempt == 0
                 and current_effort
                 and response.status_code in (400, 422)
-                and "thinking_effort" in str(getattr(response, "text", "") or "").lower()
             ):
                 current_effort = ""
                 continue
@@ -599,11 +603,11 @@ class OpenAIWebTextClient(OpenAIWebImageClient):
                 timeout=stream_timeout,
                 stream=True,
             )
+            # The rejection does not name the field ("Invalid conversation body").
             if (
                 attempt == 0
                 and effort
                 and candidate.status_code in (400, 422)
-                and "thinking_effort" in str(getattr(candidate, "text", "") or "").lower()
             ):
                 candidate.close()
                 effort = ""
