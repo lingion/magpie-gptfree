@@ -274,19 +274,19 @@ test("web text catalog advertises tool calling and extractWebTextRequest injects
   const req = extractWebTextRequest(JSON.stringify(TOOLS_BODY));
   assert.equal(req.toolBridge.active, true);
   const user = req.messages.filter((m) => m.role === "user").map((m) => m.content).join("\n\n");
-  assert.match(user, /\[Client tool calling\]/);
+  assert.match(user, /## Actions AGENT can take/);
   assert.match(user, /<tool_call>/);
   assert.match(user, /- Bash: Run a shell command/);
   assert.match(user, /Run echo hello/);
   // The instruction leads the turn so the model reads it before the question.
-  assert.ok(user.indexOf("[Client tool calling]") < user.indexOf("Run echo hello"));
-  // The tool catalog never reaches the system message.
-  assert.doesNotMatch(req.messages[0].content, /Client tool calling/);
+  assert.ok(user.indexOf("## Actions AGENT can take") < user.indexOf("Run echo hello"));
+  // With tools the whole conversation is one user message.
+  assert.deepEqual(req.messages.map((m) => m.role), ["user"]);
 
   // tool_choice none disables the convention
   const none = extractWebTextRequest(JSON.stringify({ ...TOOLS_BODY, tool_choice: "none" }));
   assert.equal(none.toolBridge.active, false);
-  assert.doesNotMatch(none.messages.map((m) => m.content).join("\n"), /Client tool calling/);
+  assert.doesNotMatch(none.messages.map((m) => m.content).join("\n"), /Actions AGENT can take/);
 
   // Tool history renders in the same convention the model is told to use.
   const hist = extractWebTextRequest(JSON.stringify({
@@ -299,10 +299,9 @@ test("web text catalog advertises tool calling and extractWebTextRequest injects
       { type: "message", role: "user", content: [{ type: "input_text", text: "Now what?" }] },
     ],
   }));
-  const asst = hist.messages.find((m) => m.role === "assistant");
-  assert.equal(asst.content, '[called tool Bash({"command":"echo hello"})]');
+  assert.ok(hist.messages[0].content.includes('### AGENT\n<tool_call>{"name":"Bash","arguments":{"command":"echo hello"}}</tool_call>'));
   const results = hist.messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
-  assert.match(results, /\[tool_result \(call_abc\)\]:\nhello/);
+  assert.match(results, /\[tool_result \(call_abc\) for Bash\(\{"command":"echo hello"\}\)\]:\nhello/);
 });
 
 function parseSse(text) {
@@ -330,7 +329,7 @@ test("executeWebTextGeneration streams an escaped tool call as a Responses funct
   });
 
   assert.equal(res.status, 200);
-  assert.match(seen[0].messages.map((m) => m.content).join("\n"), /\[Client tool calling\]/);
+  assert.match(seen[0].messages.map((m) => m.content).join("\n"), /## Actions AGENT can take/);
   const frames = parseSse(await res.text());
   const types = frames.map((f) => f.data.type);
   const added = frames.find((f) => f.data.type === "response.output_item.added");

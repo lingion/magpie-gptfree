@@ -5,6 +5,7 @@ import {
   INVALID_CALL_TOOL,
   buildToolCallItem,
   buildToolPreamble,
+  buildToolReminder,
   createEscapeStripper,
   createToolBridge,
   createToolCallParser,
@@ -62,19 +63,19 @@ test("buildToolPreamble carries the convention, honesty rules and tool signature
   ]);
 
   const text = buildToolPreamble(specs, { mode: "auto" }, { parallel: true });
-  assert.match(text, /^\[Client tool calling\]/);
+  assert.match(text, /^Write the next AGENT entry/);
   assert.match(text, /<tool_call>\{"name":"<tool_name>","arguments":\{<json arguments>\}\}<\/tool_call>/);
-  assert.match(text, /Never invent, simulate or write a tool's output/);
+  assert.match(text, /the harness writes the MACHINE entry, never you/);
+  assert.match(text, /do not use any function, container or browsing of your own/);
   assert.match(text, /Bash/);
   assert.match(text, /"command"/);
-  assert.match(text, /several blocks are allowed for parallel calls/);
+  assert.match(text, /Several action blocks only if they do not depend on each other/);
 
-  const forced = buildToolPreamble(specs, { mode: "forced", name: "Bash" }, { parallel: false });
-  assert.match(forced, /requires the client tool "Bash"/);
-  assert.match(forced, /exactly one block per reply/);
+  assert.match(buildToolPreamble(specs, { mode: "auto" }, { parallel: false }), /Exactly one action block per entry/);
 
-  const required = buildToolPreamble(specs, { mode: "required" }, { parallel: true });
-  assert.match(required, /requires a client tool/);
+  assert.match(buildToolReminder({ specs, choice: { mode: "forced", name: "Bash" } }), /must be an action with the name "Bash"/);
+  assert.match(buildToolReminder({ specs, choice: { mode: "required" } }), /must be an action/);
+  assert.doesNotMatch(buildToolReminder({ specs, choice: { mode: "auto" } }), /must be an action/);
 
   assert.equal(buildToolPreamble([], { mode: "auto" }), "");
 });
@@ -96,7 +97,6 @@ test("buildToolPreamble degrades large toolsets to compact signatures", () => {
     });
   }
   const text = buildToolPreamble(normalizeToolSpecs(many), { mode: "auto" }, { parallel: true });
-  assert.match(text, /compact signatures; ! = required/);
   assert.match(text, /- tool_0\(param_0!: string, param_1\?: string/);
   assert.ok(text.length < 40 * 1024);
 });
