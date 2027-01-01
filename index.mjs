@@ -57,15 +57,14 @@ export const GPTFreeGuiPlugin = async (ctx, options) => {
     }
   });
   // Restore Magpie's per-account local-pool slots automatically after
-  // restarting. A corrupt vault must not make the GUI inaccessible.
-  try {
-    await connection.sync();
-  } catch {
-    await ctx.client.app.log({
-      body: { service: "gptfree", level: "warn",
-        message: "Could not restore local account-pool state; inspect GUI pool storage" },
-    }).catch(() => {});
-  }
+  // restarting. Each account is a round trip to the host, which allows a plugin
+  // 20 s to load and then serves none of its models, so a busy machine must not
+  // make the load wait for it. A corrupt vault must not make the GUI
+  // inaccessible either.
+  connection.sync().catch(() => ctx?.client?.app?.log?.({
+    body: { service: "gptfree", level: "warn",
+      message: "Could not restore local account-pool state; inspect GUI pool storage" },
+  })).catch(() => {});
   return {};
 };
 

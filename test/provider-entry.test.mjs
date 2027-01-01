@@ -347,6 +347,41 @@ test("a GUI port held by the previous host neither blocks the plugin load nor lo
   }
 });
 
+test("the plugin load does not wait for the host to store the account slots", async () => {
+  const before = process.env.MAGPIE_GPTFREE_HOME;
+  const home = await mkdtemp(join(tmpdir(), "magpie-gptfree-load-"));
+  process.env.MAGPIE_GPTFREE_HOME = home;
+  const free = createGuiService({ port: 0 });
+  const { port } = await free.listen();
+  await free.close();
+  const logs = [];
+  let answer;
+  const stuck = new Promise((_resolve, reject) => { answer = reject; });
+  stuck.catch(() => {});
+  // A busy host answers auth calls late; it gives a plugin 20 s to load.
+  const client = {
+    auth: { set: () => stuck, remove: () => stuck },
+    app: { log: async ({ body }) => { logs.push(body.message); } },
+  };
+  let timer;
+  try {
+    const loaded = await Promise.race([
+      GPTFreeGuiPlugin({ client }, { port }),
+      new Promise((resolve) => { timer = setTimeout(() => resolve("still loading"), 1500); }),
+    ]);
+    assert.deepEqual(loaded, {});
+    answer(new Error("host gone"));
+    for (let i = 0; i < 40 && !logs.length; i++) await new Promise((r) => setTimeout(r, 25));
+    assert(logs.some((m) => /Could not restore local account-pool state/.test(m)), "a failed restore is still reported");
+  } finally {
+    clearTimeout(timer);
+    if (before === undefined) delete process.env.MAGPIE_GPTFREE_HOME;
+    else process.env.MAGPIE_GPTFREE_HOME = before;
+    await (await startGuiServer({ port })).close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("a GUI port that stays busy gives up after the retry window", async () => {
   const busy = createGuiService({ port: 0 });
   const address = await busy.listen();
