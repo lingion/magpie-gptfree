@@ -343,7 +343,7 @@ test("a GUI port held by the previous host neither blocks the plugin load nor lo
     if (before === undefined) delete process.env.MAGPIE_GPTFREE_HOME;
     else process.env.MAGPIE_GPTFREE_HOME = before;
     await busy.close();
-    await rm(home, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }); // the restore may still be writing
   }
 });
 
@@ -378,7 +378,7 @@ test("the plugin load does not wait for the host to store the account slots", as
     if (before === undefined) delete process.env.MAGPIE_GPTFREE_HOME;
     else process.env.MAGPIE_GPTFREE_HOME = before;
     await (await startGuiServer({ port })).close();
-    await rm(home, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }); // the restore may still be writing
   }
 });
 
